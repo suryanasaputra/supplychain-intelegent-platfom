@@ -16,7 +16,7 @@ from utils.helpers import format_currency, risk_color
 from services.prediction_engine import build_summary
 from services.scoring_engine import calculate_score
 from services.recommendation_engine import generate_recommendations
-from services.ai_service import get_ai_recommendations
+from services.ai_service import get_ai_recommendations, get_ai_chat_response
 
 load_dotenv()
 
@@ -428,26 +428,82 @@ st.dataframe(
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# SECTION 5 — AI CONSULTANT REPORT
+# SECTION 5 — AI CONSULTANT & INTERACTIVE CHAT
 # ═════════════════════════════════════════════════════════════════════════════
-st.markdown('<div class="section-title">⑤ AI Consultant Report</div>', unsafe_allow_html=True)
+st.markdown('<div class="section-title">⑤ AI Advisor & Chatbot</div>', unsafe_allow_html=True)
 
-ai_clicked = st.button("🤖 Generate AI Consultant Report", type="primary", use_container_width=False)
+tab_report, tab_chat = st.tabs(["📋 Laporan Strategis (Report)", "💬 Diskusi Interaktif (Chatbot)"])
 
-if ai_clicked:
-    with st.spinner("Consulting AI Senior Supply Chain Advisor..."):
-        success, ai_response = get_ai_recommendations(metrics, score_result)
+with tab_report:
+    ai_clicked = st.button("🤖 Generate AI Consultant Report", type="primary")
+    
+    if "ai_report_content" not in st.session_state:
+        st.session_state.ai_report_content = None
 
-    st.markdown('<div class="ai-report">', unsafe_allow_html=True)
-    if success:
+    if ai_clicked:
+        with st.spinner("Consulting AI Senior Supply Chain Advisor..."):
+            success, ai_response = get_ai_recommendations(metrics, score_result)
+            if success:
+                st.session_state.ai_report_content = ai_response
+            else:
+                st.error(ai_response)
+
+    if st.session_state.ai_report_content:
+        st.markdown('<div class="ai-report">', unsafe_allow_html=True)
         st.markdown("**AI Senior Supply Chain Consultant — Strategic Report**")
         st.markdown("---")
-        st.markdown(ai_response)
+        st.markdown(st.session_state.ai_report_content)
+        st.markdown("</div>", unsafe_allow_html=True)
     else:
-        st.markdown(ai_response)
-    st.markdown("</div>", unsafe_allow_html=True)
-else:
-    st.info("Click the button above to generate a personalised AI consultant report based on your data.")
+        if not ai_clicked:
+            st.info("Click the button above to generate a personalised AI consultant report based on your data.")
+
+with tab_chat:
+    st.markdown("### 💬 Konsultasi Rantai Pasok Interaktif")
+    st.markdown("Tanyakan detail rekomendasi, klarifikasi metrik, atau diskusikan langkah implementasi dengan AI.")
+
+    # Initialize chat history
+    if "chat_messages" not in st.session_state:
+        st.session_state.chat_messages = []
+
+    # Display chat messages from history on app rerun
+    for message in st.session_state.chat_messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    # React to user input
+    if chat_prompt := st.chat_input("Tanyakan sesuatu tentang data rantai pasok Anda..."):
+        # Display user message in chat message container
+        with st.chat_message("user"):
+            st.markdown(chat_prompt)
+        # Add user message to chat history
+        st.session_state.chat_messages.append({"role": "user", "content": chat_prompt})
+
+        with st.spinner("Memikirkan jawaban..."):
+            success, chat_response = get_ai_chat_response(
+                st.session_state.chat_messages,
+                metrics,
+                score_result
+            )
+
+        # Display assistant response in chat message container
+        with st.chat_message("assistant"):
+            st.markdown(chat_response)
+            
+        if success:
+            # Add assistant response to chat history
+            st.session_state.chat_messages.append({"role": "assistant", "content": chat_response})
+            st.rerun()
+        else:
+            # If failed, remove the last user message so they can retry without breaking conversational history
+            st.session_state.chat_messages.pop()
+            st.error(chat_response)
+            
+    # Add a button to clear chat history
+    if st.session_state.chat_messages:
+        if st.button("🧹 Hapus Riwayat Diskusi", key="clear_chat_button"):
+            st.session_state.chat_messages = []
+            st.rerun()
 
 
 # ─────────────────────────────────────────────────────────────────────────────

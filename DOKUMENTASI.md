@@ -115,28 +115,27 @@ python -c "import streamlit, pandas, numpy, sklearn, plotly, openpyxl, thefuzz; 
 Buka file `.env` yang sudah tersedia di root proyek, lalu isi dengan API key Anda:
 
 ```env
-AI_API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxx
-AI_API_URL=https://api.openai.com/v1/chat/completions
-AI_MODEL=gpt-4o-mini
+AI_API_KEY=AIzaSyxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+AI_API_URL=https://generativelanguage.googleapis.com/v1beta/models
+AI_MODEL=gemini-2.5-flash
 ```
 
 ### Penjelasan Variabel `.env`
 
 | Variabel | Keterangan | Contoh Nilai |
 |---|---|---|
-| `AI_API_KEY` | API Key dari penyedia AI Anda | `sk-abc123...` |
-| `AI_API_URL` | Endpoint API (OpenAI-compatible) | `https://api.openai.com/v1/chat/completions` |
-| `AI_MODEL` | Nama model yang digunakan | `gpt-4o-mini`, `gpt-4o`, `gpt-3.5-turbo` |
+| `AI_API_KEY` | API Key dari Google AI Studio | `AIzaSy...` |
+| `AI_API_URL` | Endpoint API Google AI Studio | `https://generativelanguage.googleapis.com/v1beta/models` |
+| `AI_MODEL` | Nama model yang digunakan | `gemini-2.5-flash`, `gemini-1.5-flash`, `gemini-1.5-pro` |
 
 > **Catatan:** Fitur prediksi, scoring, dan rekomendasi berbasis aturan **tetap berfungsi tanpa API key**. Hanya fitur "AI Consultant Report" yang membutuhkan API key.
 
 ### Kompatibilitas API
-Aplikasi ini kompatibel dengan semua API yang menggunakan format **OpenAI Chat Completions**, termasuk:
-- OpenAI (gpt-4o, gpt-4o-mini, gpt-3.5-turbo)
-- Azure OpenAI Service
-- Groq
-- OpenRouter
-- API lokal berbasis Ollama (dengan format yang sesuai)
+Aplikasi ini dioptimalkan untuk menggunakan **Google AI Studio (Gemini REST API)**, termasuk model:
+- Gemini 2.5 Flash (`gemini-2.5-flash`)
+- Gemini 1.5 Flash (`gemini-1.5-flash`)
+- Gemini 1.5 Pro (`gemini-1.5-pro`)
+
 
 ---
 
