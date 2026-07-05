@@ -16,7 +16,7 @@ from utils.helpers import format_currency, risk_color
 from services.prediction_engine import build_summary
 from services.scoring_engine import calculate_score
 from services.recommendation_engine import generate_recommendations
-from services.ai_service import get_ai_recommendations, get_ai_chat_response
+from services.ai_service import get_ai_recommendations, get_ai_chat_response, get_pandas_agent_response
 
 load_dotenv()
 
@@ -432,7 +432,10 @@ st.dataframe(
 # ═════════════════════════════════════════════════════════════════════════════
 st.markdown('<div class="section-title">⑤ AI Advisor & Chatbot</div>', unsafe_allow_html=True)
 
-tab_report, tab_chat = st.tabs(["📋 Laporan Strategis (Report)", "💬 Diskusi Interaktif (Chatbot)"])
+tab_report, tab_chat = st.tabs([
+    "📋 Laporan Strategis", 
+    "💬 Konsultasi Interaktif"
+])
 
 with tab_report:
     ai_clicked = st.button("🤖 Generate AI Consultant Report", type="primary")
@@ -460,46 +463,114 @@ with tab_report:
 
 with tab_chat:
     st.markdown("### 💬 Konsultasi Rantai Pasok Interaktif")
-    st.markdown("Tanyakan detail rekomendasi, klarifikasi metrik, atau diskusikan langkah implementasi dengan AI.")
+    st.markdown(
+        "Tanyakan apa saja tentang data rantai pasok Anda. "
+        "AI akan secara otomatis **menjalankan kode Python** pada dataset Anda untuk menjawab pertanyaan kuantitatif secara *real-time*."
+    )
 
-    # Initialize chat history
     if "chat_messages" not in st.session_state:
         st.session_state.chat_messages = []
 
-    # Display chat messages from history on app rerun
+    # Tampilkan riwayat chat
     for message in st.session_state.chat_messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    # React to user input
-    if chat_prompt := st.chat_input("Tanyakan sesuatu tentang data rantai pasok Anda..."):
-        # Display user message in chat message container
+    if chat_prompt := st.chat_input("Contoh: 'Produk mana yang paling kritis kehabisan stok?' atau 'Tampilkan 5 SKU dengan tied capital tertinggi'...", key="chat1"):
+        st.session_state.chat_messages.append({"role": "user", "content": chat_prompt})
+        
         with st.chat_message("user"):
             st.markdown(chat_prompt)
-        # Add user message to chat history
-        st.session_state.chat_messages.append({"role": "user", "content": chat_prompt})
 
-        with st.spinner("Memikirkan jawaban..."):
-            success, chat_response = get_ai_chat_response(
-                st.session_state.chat_messages,
-                metrics,
-                score_result
-            )
-
-        # Display assistant response in chat message container
         with st.chat_message("assistant"):
-            st.markdown(chat_response)
-            
-        if success:
-            # Add assistant response to chat history
-            st.session_state.chat_messages.append({"role": "assistant", "content": chat_response})
-            st.rerun()
-        else:
-            # If failed, remove the last user message so they can retry without breaking conversational history
-            st.session_state.chat_messages.pop()
-            st.error(chat_response)
-            
-    # Add a button to clear chat history
+            status = st.status("💡 Sedang Menganalisis Data...", expanded=True)
+            final_response = ""
+            error_occurred = False
+
+            # Panggil ReAct Agent — AI akan memilih sendiri apakah perlu eksekusi kode atau tidak
+            ragas_scores = None
+            for trace in get_pandas_agent_response(chat_prompt, mapped_df, st.session_state.chat_messages[:-1]):
+                if trace["type"] == "thought":
+                    if trace["code"].startswith("#"):
+                        status.update(label=trace["code"])
+                    else:
+                        with status:
+                            st.code(trace["code"], language="python")
+                elif trace["type"] == "observation":
+                    with status:
+                        st.text(trace.get("result", ""))
+                elif trace["type"] == "final_answer":
+                    final_response = trace["content"]
+                elif trace["type"] == "ragas":
+                    ragas_scores = trace["scores"]
+                elif trace["type"] == "error":
+                    status.update(label="❌ Terjadi Kesalahan", state="error", expanded=True)
+                    st.error(trace["content"])
+                    error_occurred = True
+                    break
+
+            if not error_occurred and final_response:
+                status.update(label="✅ Analisis Selesai", state="complete", expanded=False)
+                st.markdown(final_response)
+                st.session_state.chat_messages.append({"role": "assistant", "content": final_response})
+
+                # Tampilkan RAGAS evaluation card
+                if ragas_scores:
+                    def _score_color(s: float) -> str:
+                        if s >= 0.75: return "#22C55E"   # hijau
+                        if s >= 0.5:  return "#F59E0B"   # kuning
+                        return "#EF4444"                  # merah
+
+                    def _score_label(s: float) -> str:
+                        if s >= 0.75: return "Baik"
+                        if s >= 0.5:  return "Cukup"
+                        return "Rendah"
+
+                    overall = ragas_scores["overall"]
+                    faith   = ragas_scores["faithfulness"]
+                    relev   = ragas_scores["answer_relevancy"]
+                    ctxu    = ragas_scores["context_utilization"]
+
+                    st.markdown(
+                        f"""
+<div style="margin-top:10px;padding:12px 16px;border-radius:10px;background:#F8FAFC;
+            border:1px solid #E2E8F0;font-size:0.82rem;">
+  <div style="font-weight:700;color:#64748B;margin-bottom:8px;letter-spacing:0.04em;">
+    RAGAS EVALUATION
+  </div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;">
+    <div style="flex:1;min-width:90px;text-align:center;padding:8px;background:white;
+                border-radius:8px;border:1px solid #E2E8F0;">
+      <div style="font-size:1.3rem;font-weight:800;color:{_score_color(faith)}">{faith:.0%}</div>
+      <div style="color:#94A3B8;font-size:0.75rem;margin-top:2px;">Faithfulness</div>
+      <div style="color:{_score_color(faith)};font-size:0.72rem;">{_score_label(faith)}</div>
+    </div>
+    <div style="flex:1;min-width:90px;text-align:center;padding:8px;background:white;
+                border-radius:8px;border:1px solid #E2E8F0;">
+      <div style="font-size:1.3rem;font-weight:800;color:{_score_color(relev)}">{relev:.0%}</div>
+      <div style="color:#94A3B8;font-size:0.75rem;margin-top:2px;">Answer Relevancy</div>
+      <div style="color:{_score_color(relev)};font-size:0.72rem;">{_score_label(relev)}</div>
+    </div>
+    <div style="flex:1;min-width:90px;text-align:center;padding:8px;background:white;
+                border-radius:8px;border:1px solid #E2E8F0;">
+      <div style="font-size:1.3rem;font-weight:800;color:{_score_color(ctxu)}">{ctxu:.0%}</div>
+      <div style="color:#94A3B8;font-size:0.75rem;margin-top:2px;">Context Utilization</div>
+      <div style="color:{_score_color(ctxu)};font-size:0.72rem;">{_score_label(ctxu)}</div>
+    </div>
+    <div style="flex:1;min-width:90px;text-align:center;padding:8px;background:white;
+                border-radius:8px;border:1px solid #3B82F6;">
+      <div style="font-size:1.3rem;font-weight:800;color:{_score_color(overall)}">{overall:.0%}</div>
+      <div style="color:#94A3B8;font-size:0.75rem;margin-top:2px;">Overall Score</div>
+      <div style="color:{_score_color(overall)};font-size:0.72rem;">{_score_label(overall)}</div>
+    </div>
+  </div>
+</div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+            elif error_occurred:
+                st.session_state.chat_messages.pop()
+
     if st.session_state.chat_messages:
         if st.button("🧹 Hapus Riwayat Diskusi", key="clear_chat_button"):
             st.session_state.chat_messages = []
